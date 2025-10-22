@@ -318,7 +318,9 @@ public class ExponentialHistogramFieldMapper extends FieldMapper {
                     valuesSumSubFieldName(name()),
                     NumericUtils::sortableLongToDouble
                 );
-                final BlockDocValuesReader.LongsBlockLoader valueCountsLoader = new BlockDocValuesReader.LongsBlockLoader(valuesCountSubFieldName(name()));
+                final BlockDocValuesReader.LongsBlockLoader valueCountsLoader = new BlockDocValuesReader.LongsBlockLoader(
+                    valuesCountSubFieldName(name())
+                );
                 final BlockDocValuesReader.DoublesBlockLoader zeroThresholdsLoader = new BlockDocValuesReader.DoublesBlockLoader(
                     zeroThresholdSubFieldName(name()),
                     NumericUtils::sortableLongToDouble
@@ -331,7 +333,7 @@ public class ExponentialHistogramFieldMapper extends FieldMapper {
 
                 @Override
                 public AllReader reader(LeafReaderContext context) throws IOException {
-                    //TODO: what if context.reader().getBinaryDocValues(name()) is null?
+                    // TODO: what if context.reader().getBinaryDocValues(name()) is null?
                     AllReader encodedBytesReader = new BlockDocValuesReader.BytesRefsFromBinary(
                         context.reader().getBinaryDocValues(name())
                     );
@@ -528,8 +530,14 @@ public class ExponentialHistogramFieldMapper extends FieldMapper {
             valuesSumSubFieldName(fieldName),
             NumericUtils.doubleToSortableLong(sum)
         );
-        NumericDocValuesField minField = new NumericDocValuesField(valuesMinSubFieldName(fieldName), NumericUtils.doubleToSortableLong(min));
-        NumericDocValuesField maxField = new NumericDocValuesField(valuesMaxSubFieldName(fieldName), NumericUtils.doubleToSortableLong(max));
+        NumericDocValuesField minField = new NumericDocValuesField(
+            valuesMinSubFieldName(fieldName),
+            NumericUtils.doubleToSortableLong(min)
+        );
+        NumericDocValuesField maxField = new NumericDocValuesField(
+            valuesMaxSubFieldName(fieldName),
+            NumericUtils.doubleToSortableLong(max)
+        );
         HistogramDocValueFields docValues = new HistogramDocValueFields(
             histoField,
             zeroThresholdField,

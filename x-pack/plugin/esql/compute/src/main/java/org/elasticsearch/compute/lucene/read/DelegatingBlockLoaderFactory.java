@@ -17,7 +17,6 @@ import org.elasticsearch.compute.data.BytesRefVector;
 import org.elasticsearch.compute.data.DoubleBlock;
 import org.elasticsearch.compute.data.ElementType;
 import org.elasticsearch.compute.data.ExponentialHistogramArrayBlock;
-import org.elasticsearch.compute.data.ExponentialHistogramBlock;
 import org.elasticsearch.compute.data.IntVector;
 import org.elasticsearch.compute.data.LongBlock;
 import org.elasticsearch.compute.data.OrdinalBytesRefVector;
@@ -148,7 +147,14 @@ public abstract class DelegatingBlockLoaderFactory implements BlockLoader.BlockF
     }
 
     @Override
-    public BlockLoader.Block buildExponentialHistogramBlockDirect(BlockLoader.Block minima, BlockLoader.Block maxima, BlockLoader.Block sums, BlockLoader.Block valueCounts, BlockLoader.Block zeroThresholds, BlockLoader.Block encodedHistograms) {
+    public BlockLoader.Block buildExponentialHistogramBlockDirect(
+        BlockLoader.Block minima,
+        BlockLoader.Block maxima,
+        BlockLoader.Block sums,
+        BlockLoader.Block valueCounts,
+        BlockLoader.Block zeroThresholds,
+        BlockLoader.Block encodedHistograms
+    ) {
         return new ExponentialHistogramArrayBlock(
             (DoubleBlock) minima,
             (DoubleBlock) maxima,

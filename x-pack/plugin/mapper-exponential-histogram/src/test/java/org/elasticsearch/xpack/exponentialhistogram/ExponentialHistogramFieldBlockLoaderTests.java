@@ -83,12 +83,12 @@ public class ExponentialHistogramFieldBlockLoaderTests extends BlockLoaderTestCa
         }
     };
 
-    private static Map<String,?> createRandomHistogramJsonValue() {
+    private static Map<String, ?> createRandomHistogramJsonValue() {
         try {
             int numBuckets = ESTestCase.randomIntBetween(1, 200);
             int numValues = ESTestCase.randomIntBetween(0, 10_000);
             double[] values = IntStream.range(0, numValues)
-                .mapToDouble(i -> Math.pow(100_000,randomDouble()))
+                .mapToDouble(i -> Math.pow(100_000, randomDouble()))
                 .map(val -> ESTestCase.randomBoolean() ? val : -val)
                 .toArray();
             double smallestAbs = Arrays.stream(values).map(Math::abs).min().orElse(1.0);
