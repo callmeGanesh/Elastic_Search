@@ -14,6 +14,7 @@ import org.elasticsearch.xpack.esql.inference.InferenceResolution;
 import org.elasticsearch.xpack.esql.session.Configuration;
 import org.elasticsearch.xpack.esql.session.EsqlSession;
 
+import java.util.HashMap;
 import java.util.Map;
 
 public record AnalyzerContext(
@@ -23,7 +24,8 @@ public record AnalyzerContext(
     Map<String, IndexResolution> lookupResolution,
     EnrichResolution enrichResolution,
     InferenceResolution inferenceResolution,
-    TransportVersion minimumVersion
+    TransportVersion minimumVersion,
+    Map<String, IndexResolution> subqueryResolution
 ) {
 
     public AnalyzerContext(
@@ -35,13 +37,16 @@ public record AnalyzerContext(
         InferenceResolution inferenceResolution,
         TransportVersion minimumVersion
     ) {
-        this.configuration = configuration;
-        this.functionRegistry = functionRegistry;
-        this.indexResolution = indexResolution;
-        this.lookupResolution = lookupResolution;
-        this.enrichResolution = enrichResolution;
-        this.inferenceResolution = inferenceResolution;
-        this.minimumVersion = minimumVersion;
+        this(
+            configuration,
+            functionRegistry,
+            indexResolution,
+            lookupResolution,
+            enrichResolution,
+            inferenceResolution,
+            minimumVersion,
+            new HashMap<>()
+        );
 
         assert minimumVersion != null : "AnalyzerContext must have a minimum transport version";
         assert minimumVersion.onOrBefore(TransportVersion.current())
@@ -56,7 +61,8 @@ public record AnalyzerContext(
             result.lookupIndices(),
             result.enrichResolution(),
             result.inferenceResolution(),
-            result.minimumTransportVersion()
+            result.minimumTransportVersion(),
+            result.subqueryIndices()
         );
     }
 }
