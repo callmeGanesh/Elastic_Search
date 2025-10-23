@@ -1993,12 +1993,7 @@ public class DenseVectorFieldMapper extends FieldMapper {
         @Override
         public KnnVectorsFormat getVectorsFormat(ElementType elementType) {
             return switch (elementType) {
-                case BIT -> new ES93HnswVectorsFormat(
-                    m,
-                    efConstruction,
-                    ES93GenericFlatVectorsFormat.ElementType.BIT,
-                    onDiskRescore
-                );
+                case BIT -> new ES93HnswVectorsFormat(m, efConstruction, ES93GenericFlatVectorsFormat.ElementType.BIT, onDiskRescore);
                 case BYTE, FLOAT -> new ES93HnswVectorsFormat(
                     m,
                     efConstruction,
