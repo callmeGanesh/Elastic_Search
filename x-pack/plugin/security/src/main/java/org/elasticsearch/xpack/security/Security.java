@@ -1117,7 +1117,7 @@ public class Security extends Plugin
                 serviceAccountService,
                 operatorPrivilegesService.get(),
                 pluggableAuthenticatorChain,
-                telemetryProvider.getMeterRegistry()
+                telemetryProvider
             )
         );
         components.add(authcService.get());
@@ -2298,6 +2298,12 @@ public class Security extends Plugin
                 );
                 if (authenticationThreadContext != null) {
                     authenticationThreadContext.restore();
+
+                    // We can rely on the fact that by this point, the "authenticate" trace has been ended.
+                    // the restore has brought back some headers related to the "authenticate" trace that we don't want,
+                    // however we do want to still keep the parent going. so we need to remove some trace headers but not others, which
+                    // uses this new method, clearTraceContextKeepParent
+                    threadContext.clearTraceContextKeepParent();
                 } else {
                     // this is an unexpected internal error condition where {@code Netty4HttpHeaderValidator} does not work correctly
                     throw new ElasticsearchSecurityException("Request is not authenticated");
