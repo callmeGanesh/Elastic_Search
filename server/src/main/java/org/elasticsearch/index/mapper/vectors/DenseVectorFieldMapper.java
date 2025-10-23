@@ -128,6 +128,8 @@ public class DenseVectorFieldMapper extends FieldMapper {
 
     private static final boolean DEFAULT_HNSW_EARLY_TERMINATION = false;
 
+    public static final String SIMILARITY_FUNCTION_NAME = "similarity";
+
     public static boolean isNotUnitVector(float magnitude) {
         return Math.abs(magnitude - 1.0f) > EPS;
     }
@@ -2689,7 +2691,19 @@ public class DenseVectorFieldMapper extends FieldMapper {
             }
 
             if (indexed) {
-                return new BlockDocValuesReader.DenseVectorBlockLoader(name(), dims, this);
+                BlockLoaderFunction<?> blockLoaderFunction = blContext.blockLoaderFunction();
+                if (blockLoaderFunction == null) {
+                    return new BlockDocValuesReader.DenseVectorBlockLoader(name(), dims, this);
+                }
+                if (SIMILARITY_FUNCTION_NAME.equals(blockLoaderFunction.name()) == false) {
+                    throw new UnsupportedOperationException("Unknown block loader function: " + blockLoaderFunction.name());
+                }
+
+                return new BlockDocValuesReader.DenseVectorSimilarityFunctionBlockLoader(
+                    name(),
+                    this,
+                    (VectorSimilarityFunctionConfig) blockLoaderFunction.config()
+                );
             }
 
             if (hasDocValues() && (blContext.fieldExtractPreference() != FieldExtractPreference.STORED || isSyntheticSource)) {
@@ -3132,5 +3146,45 @@ public class DenseVectorFieldMapper extends FieldMapper {
     @FunctionalInterface
     public interface IntBooleanConsumer {
         void accept(int value, boolean isComplete);
+    }
+
+    public interface SimilarityFunction {
+        float calculateSimilarity(float[] v1, float[] v2);
+
+        float calculateSimilarity(byte[] v1, byte[] v2);
+    }
+
+    /**
+     * Configuration for a {@link org.elasticsearch.index.mapper.MappedFieldType.BlockLoaderFunction} that calculates vector similarity.
+     * Functions that use this config should use SIMILARITY_FUNCTION_NAME as their name.
+     */
+    public static class VectorSimilarityFunctionConfig {
+
+        private final SimilarityFunction similarityFunction;
+        private final float[] vector;
+        private byte[] vectorAsBytes;
+
+        public VectorSimilarityFunctionConfig(SimilarityFunction similarityFunction, float[] vector) {
+            this.similarityFunction = similarityFunction;
+            this.vector = vector;
+        }
+
+        public byte[] vectorAsBytes() {
+            if (vectorAsBytes == null) {
+                vectorAsBytes = new byte[vector.length];
+                for (int i = 0; i < vector.length; i++) {
+                    vectorAsBytes[i] = (byte) vector[i];
+                }
+            }
+            return vectorAsBytes;
+        }
+
+        public float[] vector() {
+            return vector;
+        }
+
+        public SimilarityFunction similarityFunction() {
+            return similarityFunction;
+        }
     }
 }

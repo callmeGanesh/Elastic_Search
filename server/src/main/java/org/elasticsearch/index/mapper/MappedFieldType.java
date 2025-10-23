@@ -660,7 +660,7 @@ public abstract class MappedFieldType {
          * loading many fields. The {@link MappedFieldType} can chose a different
          * method to load the field if it needs to.
          */
-        STORED;
+        STORED
     }
 
     /**
@@ -703,6 +703,18 @@ public abstract class MappedFieldType {
          * The {@code _field_names} field mapper, mostly used to check if it is enabled.
          */
         FieldNamesFieldMapper.FieldNamesFieldType fieldNames();
+
+        @Nullable
+        default BlockLoaderFunction<?> blockLoaderFunction() {
+            return null;
+        }
     }
+
+    /**
+     * Load values into blocks, using a function to transform the read values before writing them into blocks.
+     * Will be part of the {@link BlockLoaderContext}
+     * A name and a config object are provided to allow the {@link MappedFieldType} to choose the appropriate implementation.
+     */
+    public record BlockLoaderFunction<T>(String name, T config) {}
 
 }

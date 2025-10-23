@@ -517,6 +517,176 @@ public abstract class BlockDocValuesReader implements BlockLoader.AllReader {
         }
     }
 
+    /**
+     * {@link BlockLoader} for {@link org.elasticsearch.index.mapper.MappedFieldType.BlockLoaderFunction} that use a
+     * {@link org.elasticsearch.index.mapper.vectors.DenseVectorFieldMapper.VectorSimilarityFunctionConfig} configuration.
+     * It extracts vector from doc values and computes similarity as a result.
+     */
+    public static class DenseVectorSimilarityFunctionBlockLoader extends DocValuesBlockLoader {
+        private final String fieldName;
+        private final DenseVectorFieldMapper.DenseVectorFieldType fieldType;
+        private final DenseVectorFieldMapper.VectorSimilarityFunctionConfig similarityConfig;
+
+        public DenseVectorSimilarityFunctionBlockLoader(
+            String fieldName,
+            DenseVectorFieldMapper.DenseVectorFieldType fieldType,
+            DenseVectorFieldMapper.VectorSimilarityFunctionConfig similarityConfig
+        ) {
+            this.fieldName = fieldName;
+            this.fieldType = fieldType;
+            this.similarityConfig = similarityConfig;
+        }
+
+        @Override
+        public Builder builder(BlockFactory factory, int expectedCount) {
+            return factory.doubles(expectedCount);
+        }
+
+        @Override
+        public AllReader reader(LeafReaderContext context) throws IOException {
+            switch (fieldType.getElementType()) {
+                case FLOAT -> {
+                    FloatVectorValues floatVectorValues = context.reader().getFloatVectorValues(fieldName);
+                    if (floatVectorValues != null) {
+                        if (fieldType.isNormalized()) {
+                            // Wrap in a normalizing loader
+                            NumericDocValues magnitudeDocValues = context.reader()
+                                .getNumericDocValues(fieldType.name() + COSINE_MAGNITUDE_FIELD_SUFFIX);
+                            return new FloatNormalizedSimilarityFunctionReader(floatVectorValues, similarityConfig, magnitudeDocValues);
+                        }
+                        return new FloatDenseVectorSimilarityFunctionReader(floatVectorValues, similarityConfig);
+                    }
+                }
+                case BYTE -> {
+                    ByteVectorValues byteVectorValues = context.reader().getByteVectorValues(fieldName);
+                    if (byteVectorValues != null) {
+                        return new ByteDenseVectorFunctionLoaderValueFunctionReader(byteVectorValues, similarityConfig);
+                    }
+                }
+                default -> throw new IllegalArgumentException("Unsupported element type: " + fieldType.getElementType());
+            }
+
+            return new ConstantNullsReader();
+        }
+    }
+
+    private abstract static class DenseVectorSimilarityFunctionReader<T extends KnnVectorValues, U> extends BlockDocValuesReader {
+        protected final T vectorValues;
+        protected final KnnVectorValues.DocIndexIterator iterator;
+        protected final DenseVectorFieldMapper.VectorSimilarityFunctionConfig config;
+
+        DenseVectorSimilarityFunctionReader(T vectorValues, DenseVectorFieldMapper.VectorSimilarityFunctionConfig config) {
+            this.vectorValues = vectorValues;
+            iterator = vectorValues.iterator();
+            this.config = config;
+        }
+
+        @Override
+        public BlockLoader.Block read(BlockFactory factory, Docs docs, int offset, boolean nullsFiltered) throws IOException {
+            try (DoubleBuilder builder = factory.doubles(docs.count() - offset)) {
+                for (int i = offset; i < docs.count(); i++) {
+                    read(docs.get(i), builder);
+                }
+                return builder.build();
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        @Override
+        public void read(int docId, BlockLoader.StoredFields storedFields, Builder builder) throws IOException {
+            read(docId, (DoubleBuilder) builder);
+        }
+
+        private void read(int doc, DoubleBuilder builder) throws IOException {
+            if (iterator.docID() > doc) {
+                builder.appendNull();
+            } else if (iterator.docID() == doc || iterator.advance(doc) == doc) {
+                readValue(builder);
+            } else {
+                builder.appendNull();
+            }
+        }
+
+        protected abstract void readValue(DoubleBuilder builder) throws IOException;
+
+        @Override
+        public int docId() {
+            return iterator.docID();
+        }
+    }
+
+    private static class FloatDenseVectorSimilarityFunctionReader extends DenseVectorSimilarityFunctionReader<FloatVectorValues, float[]> {
+
+        FloatDenseVectorSimilarityFunctionReader(
+            FloatVectorValues vectorValues,
+            DenseVectorFieldMapper.VectorSimilarityFunctionConfig config
+        ) {
+            super(vectorValues, config);
+        }
+
+        @Override
+        protected void readValue(DoubleBuilder builder) throws IOException {
+            float[] floats = vectorValues.vectorValue(iterator.index());
+            builder.appendDouble(config.similarityFunction().calculateSimilarity(floats, config.vector()));
+        }
+
+        @Override
+        public String toString() {
+            return "BlockDocValuesReader.FloatDenseVectorSimilarityFunctionReader";
+        }
+    }
+
+    private static class FloatNormalizedSimilarityFunctionReader extends FloatDenseVectorSimilarityFunctionReader {
+
+        private final NumericDocValues magnitudeDocValues;
+
+        FloatNormalizedSimilarityFunctionReader(
+            FloatVectorValues vectorValues,
+            DenseVectorFieldMapper.VectorSimilarityFunctionConfig blockValueLoader,
+            NumericDocValues magnitudeDocValues
+        ) {
+            super(vectorValues, blockValueLoader);
+            this.magnitudeDocValues = magnitudeDocValues;
+        }
+
+        @Override
+        protected void readValue(DoubleBuilder builder) throws IOException {
+            float[] floats = vectorValues.vectorValue(iterator.index());
+            // If all vectors are normalized, no doc values will be present. The vector may be normalized already, so we may not have a
+            // stored magnitude for all docs
+            if ((magnitudeDocValues != null) && magnitudeDocValues.advanceExact(iterator.docID())) {
+                float magnitude = Float.intBitsToFloat((int) magnitudeDocValues.longValue());
+                for (int i = 0; i < floats.length; i++) {
+                    floats[i] *= magnitude;
+                }
+            }
+            builder.appendDouble(config.similarityFunction().calculateSimilarity(floats, config.vector()));
+        }
+    }
+
+    private static class ByteDenseVectorFunctionLoaderValueFunctionReader extends DenseVectorSimilarityFunctionReader<
+        ByteVectorValues,
+        byte[]> {
+
+        ByteDenseVectorFunctionLoaderValueFunctionReader(
+            ByteVectorValues vectorValues,
+            DenseVectorFieldMapper.VectorSimilarityFunctionConfig config
+        ) {
+            super(vectorValues, config);
+        }
+
+        @Override
+        protected void readValue(DoubleBuilder builder) throws IOException {
+            byte[] bytes = vectorValues.vectorValue(iterator.index());
+            builder.appendDouble(config.similarityFunction().calculateSimilarity(bytes, config.vectorAsBytes()));
+        }
+
+        @Override
+        public String toString() {
+            return "BlockDocValuesReader.ByteDenseVectorFunctionLoaderValueFunctionReader";
+        }
+    }
+
     public static class DenseVectorBlockLoader extends DocValuesBlockLoader {
         private final String fieldName;
         private final int dimensions;
@@ -672,8 +842,8 @@ public abstract class BlockDocValuesReader implements BlockLoader.AllReader {
     }
 
     private static class ByteDenseVectorValuesBlockReader extends DenseVectorValuesBlockReader<ByteVectorValues> {
-        ByteDenseVectorValuesBlockReader(ByteVectorValues floatVectorValues, int dimensions) {
-            super(floatVectorValues, dimensions);
+        ByteDenseVectorValuesBlockReader(ByteVectorValues byteVectorValues, int dimensions) {
+            super(byteVectorValues, dimensions);
         }
 
         protected void appendDoc(BlockLoader.FloatBuilder builder) throws IOException {
